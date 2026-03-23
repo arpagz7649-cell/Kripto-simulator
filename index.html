@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Crypto Strategic Analyzer</title>
+    <style>
+        body { background: #05070a; color: #e2e8f0; font-family: 'Segoe UI', sans-serif; padding: 10px; overflow: hidden; }
+        .app { max-width: 450px; margin: auto; background: #111827; border-radius: 20px; padding: 20px; border: 1px solid #374151; }
+        
+        /* Stats Dashboard */
+        .dashboard { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 15px; }
+        .stat-card { background: #1f2937; padding: 10px; border-radius: 12px; text-align: center; border: 1px solid #374151; }
+        .label { font-size: 10px; color: #9ca3af; text-transform: uppercase; }
+        .val { font-size: 18px; font-weight: bold; display: block; }
+
+        /* Grafik Garis (Ringan) */
+        #chart-box { 
+            background: #000; 
+            height: 150px; 
+            border-radius: 12px; 
+            margin-bottom: 15px; 
+            position: relative; 
+            border: 1px solid #10b981;
+            overflow: hidden;
+        }
+        #canvas { width: 100%; height: 100%; }
+
+        /* Analisis Profit Live */
+        .analysis-zone {
+            text-align: center;
+            background: #0f172a;
+            padding: 10px;
+            border-radius: 10px;
+            margin-bottom: 15px;
+            border: 1px dotted #334155;
+        }
+        #live-pnl { font-size: 20px; font-weight: bold; color: #94a3b8; }
+        .profit-text { color: #10b981; }
+        .loss-text { color: #ef4444; }
+
+        /* Kontrol Strategis */
+        .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .btn {
+            height: 70px; border: none; border-radius: 15px; color: white;
+            font-weight: bold; font-size: 16px; cursor: pointer;
+            touch-action: none; transition: 0.1s;
+        }
+        .up { background: #059669; border-bottom: 4px solid #064e3b; }
+        .down { background: #dc2626; border-bottom: 4px solid #7f1d1d; }
+        .btn:active { transform: translateY(2px); border-bottom: none; }
+    </style>
+</head>
+<body>
+
+<div class="app">
+    <div style="text-align:center; color:#fbbf24; font-weight:bold; margin-bottom:10px;">MARKET ANALYZER PRO</div>
+
+    <div class="dashboard">
+        <div class="stat-card">
+            <span class="label">SALDO (USD)</span>
+            <span class="val" id="balance" style="color:#10b981;">$1000</span>
+        </div>
+        <div class="stat-card">
+            <span class="label">HARGA BTC</span>
+            <span class="val" id="price" style="color:#fbbf24;">$30000</span>
+        </div>
+    </div>
+
+    <div id="chart-box">
+        <canvas id="canvas"></canvas>
+    </div>
+
+    <div class="analysis-zone">
+        <span class="label">LIVE PROFIT/LOSS DETECTION</span>
+        <div id="live-pnl">$0.00</div>
+    </div>
+
+    <div class="controls">
+        <button class="btn up" onmousedown="startTrade('up')" onmouseup="stopTrade()" ontouchstart="startTrade('up')" ontouchend="stopTrade()">HOLD NAIK</button>
+        <button class="btn down" onmousedown="startTrade('down')" onmouseup="stopTrade()" ontouchstart="startTrade('down')" ontouchend="stopTrade()">HOLD TURUN</button>
+    </div>
+</div>
+
+<script>
+    let balance = 1000;
+    let btcPrice = 30000;
+    let history = [];
+    let activeTrade = null;
+    let startTradePrice = 0;
+    let currentPnL = 0;
+
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    
+    // Sesuaikan ukuran canvas
+    function resize() {
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+    }
+    window.onresize = resize;
+    resize();
+
+    // Inisialisasi data
+    for(let i=0; i<50; i++) history.push(30000);
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Gambar Grid
+        ctx.strokeStyle = "#1f2937";
+        ctx.lineWidth = 1;
+        for(let i=0; i<canvas.height; i+=30) {
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+        }
+
+        // Hitung Skala
+        const max = Math.max(...history) + 100;
+        const min = Math.min(...history) - 100;
+        const range = max - min;
+
+        // Gambar Garis Harga
+        ctx.beginPath();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = history[history.length-1] >= history[history.length-2] ? "#10b981" : "#ef4444";
+        
+        for(let i=0; i<history.length; i++) {
+            const x = (i / (history.length - 1)) * canvas.width;
+            const y = canvas.height - ((history[i] - min) / range) * canvas.height;
+            if(i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+    }
+
+    // GAME LOOP
+    setInterval(() => {
+        let change = (Math.random() - 0.5) * 400;
+        btcPrice += change;
+        history.push(btcPrice);
+        if(history.length > 50) history.shift();
+
+        const pnlDisplay = document.getElementById('live-pnl');
+        
+        if (activeTrade) {
+            // DETEKSI UNTUNG/RUGI BERDASARKAN SELISIH HARGA
+            let diff = btcPrice - startTradePrice;
+            if (activeTrade === 'up') currentPnL = diff * 0.1; // Leverage 0.1
+            else currentPnL = -diff * 0.1;
+
+            balance += currentPnL / 5; // Update saldo pelan-pelan
+            
+            pnlDisplay.innerText = (currentPnL >= 0 ? "+" : "") + "$" + currentPnL.toFixed(2);
+            pnlDisplay.className = currentPnL >= 0 ? "profit-text" : "loss-text";
+        } else {
+            pnlDisplay.innerText = "$0.00";
+            pnlDisplay.className = "";
+            currentPnL = 0;
+        }
+
+        document.getElementById('balance').innerText = "$" + Math.round(balance);
+        document.getElementById('price').innerText = "$" + Math.round(btcPrice);
+        draw();
+
+        if (balance <= 0) {
+            alert("BANGKRUT!");
+            balance = 1000;
+        }
+    }, 100);
+
+    function startTrade(type) {
+        activeTrade = type;
+        startTradePrice = btcPrice;
+    }
+
+    function stopTrade() {
+        activeTrade = null;
+    }
+</script>
+
+</body>
+</html>
+
